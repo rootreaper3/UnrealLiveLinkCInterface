@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tools
+        run: python -m pip install pytest "cmake>=3.30"
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DBUILD_TESTS=ON -DBUILD_EXAMPLES=ON
+          -DPYTHON_MODULE_VERSION=3.12 -DPython_EXECUTABLE="$(which python)"
+          -DCMAKE_C_FLAGS="-Wall -Wextra -Werror"
+
+      - name: Build
+        run: cmake --build build -j
+
+      - name: C tests (mock Live Link)
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Studio toolkit tests
+        working-directory: studio
+        env:
+          PYUNREALLIVELINK_DIR: ${{ github.workspace }}/build/pyUnrealLiveLink
+          UNREAL_LIVE_LINK_MOCK_LIBRARY: ${{ github.workspace }}/build/mock/libUnrealLiveLinkMock.so
+        run: python -m pytest -q

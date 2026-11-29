@@ -95,8 +95,23 @@ static void * UnrealLiveLink_SharedObject = NULL;
 #define GET_FUNC_ADDR dlsym
 #endif
 
+static void UnrealLiveLink_ClearFunctions(void);
+
+#ifdef WIN32
+#define CLOSE_LIB(m) FreeLibrary(m)
+#else
+#define CLOSE_LIB(m) dlclose(m)
+#endif
+
+/* release a partially loaded shared object and report the failure */
+#define LOAD_FAIL(m, rc) do { UnrealLiveLink_ClearFunctions(); CLOSE_LIB(m); return (rc); } while (0)
+
 int UnrealLiveLink_Load(const char *cInterfaceSharedObjectFilename)
 {
+	if (UnrealLiveLink_SharedObject)
+	{
+		UnrealLiveLink_Unload();
+	}
 	UnrealLiveLink_SharedObject = NULL;
 
 #ifdef WIN32
@@ -126,7 +141,7 @@ int UnrealLiveLink_Load(const char *cInterfaceSharedObjectFilename)
 #ifdef __linux__
 		printf("UnrealLiveLink_Load: unable to load function. Error %s\n", dlerror());
 #endif
-		return UNREAL_LIVE_LINK_INCOMPLETE;
+		LOAD_FAIL(mod, UNREAL_LIVE_LINK_INCOMPLETE);
 	}
 
 	UnrealLiveLink_Shutdown = (void (*)(void)) GET_FUNC_ADDR(mod, "UnrealLiveLink_Shutdown");
@@ -135,7 +150,7 @@ int UnrealLiveLink_Load(const char *cInterfaceSharedObjectFilename)
 #ifdef __linux__
 		printf("UnrealLiveLink_Load: unable to load function. Error %s\n", dlerror());
 #endif
-		return UNREAL_LIVE_LINK_INCOMPLETE;
+		LOAD_FAIL(mod, UNREAL_LIVE_LINK_INCOMPLETE);
 	}
 
 	/* check API version */
@@ -144,12 +159,14 @@ int UnrealLiveLink_Load(const char *cInterfaceSharedObjectFilename)
 	{
 		if ((*UnrealLiveLink_GetVersion)() != UNREAL_LIVE_LINK_API_VERSION)
 		{
-			return UNREAL_LIVE_LINK_WRONG_VERSION;
+			UnrealLiveLink_Shutdown();
+			LOAD_FAIL(mod, UNREAL_LIVE_LINK_WRONG_VERSION);
 		}
 	}
 	else
 	{
-		return UNREAL_LIVE_LINK_INCOMPLETE;
+		UnrealLiveLink_Shutdown();
+		LOAD_FAIL(mod, UNREAL_LIVE_LINK_INCOMPLETE);
 	}
 
 	UnrealLiveLink_SetProviderName =
@@ -208,7 +225,8 @@ int UnrealLiveLink_Load(const char *cInterfaceSharedObjectFilename)
 		!UnrealLiveLink_SetCameraStructure || !UnrealLiveLink_UpdateCameraFrame || !UnrealLiveLink_SetLightStructure ||
 		!UnrealLiveLink_UpdateLightFrame)
 	{
-		return UNREAL_LIVE_LINK_INCOMPLETE;
+		UnrealLiveLink_Shutdown();
+		LOAD_FAIL(mod, UNREAL_LIVE_LINK_INCOMPLETE);
 	}
 
 	UnrealLiveLink_SharedObject = mod;
@@ -237,6 +255,34 @@ void UnrealLiveLink_Unload(void)
 #endif
 		UnrealLiveLink_SharedObject = NULL;
 	}
+
+	UnrealLiveLink_ClearFunctions();
+}
+
+/* reset every function pointer so calls after an unload are detectable (NULL) instead of dangling */
+static void UnrealLiveLink_ClearFunctions(void)
+{
+	UnrealLiveLink_Initialize = NULL;
+	UnrealLiveLink_Shutdown = NULL;
+	UnrealLiveLink_GetVersion = NULL;
+	UnrealLiveLink_SetProviderName = NULL;
+	UnrealLiveLink_StartLiveLink = NULL;
+	UnrealLiveLink_StopLiveLink = NULL;
+	UnrealLiveLink_SetUnicastEndpoint = NULL;
+	UnrealLiveLink_AddStaticEndpoint = NULL;
+	UnrealLiveLink_RemoveStaticEndpoint = NULL;
+	UnrealLiveLink_RegisterConnectionUpdateCallback = NULL;
+	UnrealLiveLink_HasConnection = NULL;
+	UnrealLiveLink_SetBasicStructure = NULL;
+	UnrealLiveLink_UpdateBasicFrame = NULL;
+	UnrealLiveLink_SetAnimationStructure = NULL;
+	UnrealLiveLink_UpdateAnimationFrame = NULL;
+	UnrealLiveLink_SetTransformStructure = NULL;
+	UnrealLiveLink_UpdateTransformFrame = NULL;
+	UnrealLiveLink_SetCameraStructure = NULL;
+	UnrealLiveLink_UpdateCameraFrame = NULL;
+	UnrealLiveLink_SetLightStructure = NULL;
+	UnrealLiveLink_UpdateLightFrame = NULL;
 }
 
 int UnrealLiveLink_IsLoaded(void)
@@ -259,10 +305,14 @@ void UnrealLiveLink_InitMetadata(struct UnrealLiveLink_Metadata *metadata)
 void UnrealLiveLink_InitTransform(struct UnrealLiveLink_Transform * transform)
 {
 	int i;
-	for (i = 0; i < 4; i++)
+
+	/* identity quaternion (x, y, z, w) */
+	for (i = 0; i < 3; i++)
 	{
 		transform->rotation[i] = 0.0f;
 	}
+	transform->rotation[3] = 1.0f;
+
 	for (i = 0; i < 3; i++)
 	{
 		transform->translation[i] = 0.0f;

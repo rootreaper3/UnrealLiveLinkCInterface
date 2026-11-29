@@ -110,10 +110,11 @@ int main()
 		nanosleep(&ts, &ts);
 #endif
 
-		worldTime += 16.0;
+		/* Live Link world time is in seconds */
+		worldTime += 0.016;
 	}	
 
-	printf("Done. Took %lld seconds.\n", time(NULL) - t);
+	printf("Done. Took %lld seconds.\n", (long long)(time(NULL) - t));
 
 	UnrealLiveLink_Unload();
 

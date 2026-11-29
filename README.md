@@ -52,7 +52,25 @@ cmake ..
 Cmake Options
 * BUILD_EXAMPLES (default OFF) - build C example using the library
 * BUILD_PYTHON_MODULE (default ON) - build python module
-* PYTHON_MODULE_VERSION (default 3.11) - Python version (must be installed)
+* PYTHON_MODULE_VERSION (default 3.11) - Python version (must be installed). If several are installed, pass `-DPython_EXECUTABLE=/path/to/python` too.
+* BUILD_MOCK (default ON) - build `libUnrealLiveLinkMock`, a stand-in for the Unreal shared library that logs each call as JSON lines to `$UNREAL_LIVE_LINK_MOCK_LOG`
+* BUILD_TESTS (default OFF) - build the C tests, run them with `ctest`
+
+### Testing without Unreal
+
+```
+cmake -S . -B build -DBUILD_TESTS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+The tests load the mock shared object through the normal loader, so the C API, the Python module and the studio toolkit can all be checked without an Unreal Engine source build. The Python module's `load()` accepts an optional path: `pyUnrealLiveLink.load("build/mock/libUnrealLiveLinkMock.so")`.
+
+## Animation studio toolkit
+
+[`studio/`](studio/README.md) holds `ull-studio`, a Python toolkit and command line. It records multi-subject takes (skeletons, cameras, lights, props, curves), stamps every frame with SMPTE timecode and slate metadata, and plays takes back to one or more Unreal machines.
+
+[docs/STUDIO_PIPELINE.md](docs/STUDIO_PIPELINE.md) covers a whole studio setup: MotionBuilder (MobuLiveLink) and custom tools streaming side by side, networking across stage machines, timecode, recording and troubleshooting.
 
  
 ## Link C Interface library to specific or multiple instances of Unreal
@@ -95,9 +113,13 @@ To try the Circling Transform example, build with the example cmake option turne
 
 There is also a few Python examples in the pyUnrealLiveLink/examples directory.
 
-## TODO
+## Changes in this version
 
-* Linux Testing
+* `UnrealLiveLink_InitTransform` (and the Python `Transform` default) now produce the identity quaternion `(0, 0, 0, 1)`. Before, they produced an all-zero rotation, which is not a valid rotation.
+* `UnrealLiveLink_Load` releases the library and clears the function pointers when loading fails, and `UnrealLiveLink_Unload` clears them too, so a stale call is a NULL check rather than a jump into an unloaded library. Calling `Load` again reloads cleanly.
+* The Python `update_light_frame` checked the wrong function pointer. The Python `Metadata.timecode` was uninitialized.
+* `examples/CMakeLists.txt` and `pyUnrealLiveLink/CMakeLists.txt` were misspelled `CMakeLIsts.txt`, so the example and the Python module were never configured on case-sensitive file systems (Linux).
+* The CirclingTransform example now advances world time in seconds. It also links `libm`.
 
 
 ## Links
