@@ -42,7 +42,7 @@ PYBIND11_MAKE_OPAQUE(std::vector<float>);
 
 struct Transform
 {
-    std::array<float, 4> rotation = { 0, 0, 0, 0 };
+    std::array<float, 4> rotation = { 0, 0, 0, 1 };  // identity quaternion (x, y, z, w)
     std::array<float, 3> translation = { 0, 0, 0 };
     std::array<float, 3> scale = { 1, 1, 1 };
 };
@@ -59,7 +59,7 @@ struct KeyValue
 struct Metadata
 {
     std::vector<KeyValue> keyValues;
-    UnrealLiveLink_Timecode timecode;
+    UnrealLiveLink_Timecode timecode{ 0, 0, 0, 0, UNREAL_LIVE_LINK_TIMECODE_UNKNOWN };
 };
 
 struct Bone
@@ -261,7 +261,7 @@ static void SetLightStructure(const std::string& subject_name, const Properties&
 static void UpdateLightFrame(const std::string & subject_name, const double world_time,
     const Metadata& metadata, const PropertyValues& property_values, Light &light)
 {
-    if (UnrealLiveLink_UpdateBasicFrame != NULL)
+    if (UnrealLiveLink_UpdateLightFrame != NULL)
     {
         UnrealLiveLink_Metadata uellmeta;
         KeyValueCache kvcache;
@@ -278,7 +278,6 @@ static void UpdateLightFrame(const std::string & subject_name, const double worl
         {
             uelllight.lightColor[i] = light.lightColor[i];
         }
-        std::array<uint8_t, 3> lightColor = { 255, 255, 255 };
         uelllight.innerConeAngle = light.innerConeAngle;
         uelllight.outerConeAngle = light.outerConeAngle;
         uelllight.attenuationRadius = light.attenuationRadius;
@@ -448,14 +447,18 @@ PYBIND11_MODULE(pyUnrealLiveLink, m) {
     py::bind_vector<std::vector<Bone>>(m, "AnimationStatic");
     py::bind_vector<std::vector<Transform>>(m, "Animation");
 
-    m.def("load", []() -> int { 
+    m.def("load", [](const std::string& shared_object) -> int {
+        std::string path = shared_object;
+        if (path.empty()) {
 #ifdef WIN32
-        const char* sharedObj = "UnrealLiveLinkCInterface.dll";
+            path = "UnrealLiveLinkCInterface.dll";
 #else
-        const char* sharedObj = "libUnrealLiveLinkCInterface.so";
+            path = "libUnrealLiveLinkCInterface.so";
 #endif
-        return UnrealLiveLink_Load(sharedObj);
-    });
+        }
+        return UnrealLiveLink_Load(path.c_str());
+    }, py::arg("shared_object") = std::string(),
+    "Load the Unreal Live Link C Interface shared object. Defaults to the platform library name on the search path.");
     m.def("is_loaded", []() -> bool { return UnrealLiveLink_IsLoaded() == UNREAL_LIVE_LINK_OK; });
     m.def("unload", []() -> void { UnrealLiveLink_Unload(); });
 
