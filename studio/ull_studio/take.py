@@ -182,6 +182,15 @@ class Take:
 
     @classmethod
     def load(cls, path: str | Path) -> "Take":
+        from .binary import TakeBinary
+
+        # Auto-detect format
+        format_type = TakeBinary.detect_format(str(path))
+
+        if format_type == "binary":
+            return TakeBinary.load(str(path))
+
+        # Try JSON (default for unknown or explicit json)
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:

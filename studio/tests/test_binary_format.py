@@ -45,3 +45,75 @@ class TestBinaryFormatDetection:
             assert TakeBinary.detect_format(unknown_path) == "unknown"
         finally:
             Path(unknown_path).unlink()
+
+
+class TestBinaryWriteRead:
+    """Tests for binary format read/write round-trips."""
+    
+    def test_binary_write_read_roundtrip(self):
+        """Verify binary write and read preserve take data."""
+        take = Take(
+            name="test_roundtrip",
+            frame_rate="24",
+            start_timecode="01:00:00:00",
+            metadata={"scene": "010"},
+            subjects=[
+                Subject(
+                    name="hero",
+                    role="animation",
+                    bones=[{"name": "root", "parent": -1}],
+                    frames=[
+                        {"transforms": [{"r": [0, 0, 0, 1], "t": [0, 0, 0]}]},
+                        {"transforms": [{"r": [0, 0, 0, 1], "t": [10, 0, 0]}]},
+                    ]
+                )
+            ]
+        )
+        
+        with tempfile.NamedTemporaryFile(suffix=".utk", delete=False) as f:
+            utk_path = f.name
+        
+        try:
+            TakeBinary.save(take, utk_path, compress=False)
+            assert Path(utk_path).exists()
+            
+            loaded = TakeBinary.load(utk_path)
+            assert loaded.name == "test_roundtrip"
+            assert loaded.frame_rate == "24"
+            assert len(loaded.subjects) == 1
+        finally:
+            Path(utk_path).unlink()
+    
+    def test_binary_compression(self):
+        """Verify binary compression reduces file size."""
+        take = Take(
+            name="compress_test",
+            frame_rate="24",
+            start_timecode="01:00:00:00",
+            metadata={},
+            subjects=[
+                Subject(
+                    name="hero",
+                    role="animation",
+                    bones=[{"name": "root", "parent": -1}],
+                    frames=[{"transforms": [{"r": [0, 0, 0, 1], "t": [i, 0, 0]}]} for i in range(50)]
+                )
+            ]
+        )
+        
+        with tempfile.NamedTemporaryFile(suffix=".utk", delete=False) as f:
+            uncompressed_path = f.name
+        with tempfile.NamedTemporaryFile(suffix=".utk", delete=False) as f:
+            compressed_path = f.name
+        
+        try:
+            TakeBinary.save(take, uncompressed_path, compress=False)
+            TakeBinary.save(take, compressed_path, compress=True)
+            
+            size_uncompressed = Path(uncompressed_path).stat().st_size
+            size_compressed = Path(compressed_path).stat().st_size
+            
+            assert size_compressed < size_uncompressed
+        finally:
+            Path(uncompressed_path).unlink()
+            Path(compressed_path).unlink()
