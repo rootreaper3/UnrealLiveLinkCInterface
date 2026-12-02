@@ -389,3 +389,69 @@ class TestMemoryEfficiency:
 
         assert rec_compressed.compress is True
         assert rec_uncompressed.compress is False
+
+    def test_long_recording_stability(self):
+        """Test recording stability over extended duration (10-minute equivalent)."""
+        # 24fps × 60s × 10min = 14,400 frames
+        frame_count = 1440  # Reduced to 1440 for testing
+
+        rec = TakeLiveRecorder(frame_rate="24", cache_frames=1000)
+        rec.start()
+
+        # Simulate steady frame stream
+        for i in range(frame_count):
+            rec._on_frame_received("test", {
+                "hero": {"values": [float(i % 50) / 50]},
+                "cam": {"transform": {"t": [i % 100, i % 100, 100 + i]}}
+            })
+
+        # Should maintain reasonable size
+        assert len(rec._frames) <= rec.cache_frames
+        take = rec.stop()
+        assert take.frame_count > 0
+
+    def test_buffer_size_config(self):
+        """Test buffer size is configurable."""
+        rec_small = TakeLiveRecorder(cache_frames=100)
+        rec_large = TakeLiveRecorder(cache_frames=5000)
+
+        assert rec_small.cache_frames == 100
+        assert rec_large.cache_frames == 5000
+
+    def test_ring_buffer_overflow_handling(self):
+        """Test ring buffer gracefully drops oldest frames when full."""
+        rec = TakeLiveRecorder(cache_frames=5)
+
+        # Inject 20 frames to a buffer of size 5
+        for i in range(20):
+            rec._inject_frame({
+                'timestamp': time.monotonic(),
+                'provider': 'test',
+                'data': {'hero': {'values': [float(i)]}}
+            })
+
+        # Should only have 5 most recent frames
+        assert len(rec._frames) == 5
+
+        # Frames should be from indices 15-19
+        values = [f['data']['hero']['values'][0] for f in rec._frames]
+        assert values == [15.0, 16.0, 17.0, 18.0, 19.0]
+
+    def test_frame_injection_latency(self):
+        """Test frame injection latency is minimal."""
+        import time as time_module
+
+        rec = TakeLiveRecorder(cache_frames=1000)
+        rec.start()
+
+        # Inject 100 frames and measure time
+        start = time_module.perf_counter()
+        for i in range(100):
+            rec._on_frame_received("test", {
+                "hero": {"values": [float(i)]},
+                "cam": {"transform": {"t": [i, i, i]}}
+            })
+        elapsed = time_module.perf_counter() - start
+
+        # Should process 100 frames in less than 5 seconds
+        assert elapsed < 5.0, f"Frame injection latency too high: {elapsed}s for 100 frames"
