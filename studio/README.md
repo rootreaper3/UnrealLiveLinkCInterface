@@ -32,6 +32,8 @@ ull-studio play hero.json shotcam.json --provider "Stage A" \
 
 ## Python API
 
+### Manual Recording (TakeRecorder)
+
 ```python
 from ull_studio import TakeRecorder, TakePlayer, Take
 import pyUnrealLiveLink
@@ -50,6 +52,32 @@ pyUnrealLiveLink.load()
 pyUnrealLiveLink.start_live_link()
 TakePlayer(Take.load("sc010_tk03.json"), pyUnrealLiveLink).play(loop=True)
 ```
+
+### Live Recording (TakeLiveRecorder)
+
+Record directly from the Unreal Live Link stream without manual capture calls:
+
+```python
+from ull_studio import TakeLiveRecorder
+
+# Start live recording from Unreal Live Link
+recorder = TakeLiveRecorder(
+    provider_name="Mobu_Stage",
+    subjects=["hero", "shotcam"],
+    frame_rate="23.98",
+    start_timecode="01:00:00:00"
+)
+
+recorder.start()
+# Frames arrive automatically from Live Link stream...
+time.sleep(300)  # Record for 5 minutes
+take = recorder.stop()
+take.save("live_recording.utk", sparse=True, compress=True)
+```
+
+See [FEATURES_LIVE_RECORDING.md](../docs/FEATURES_LIVE_RECORDING.md) for details on real-time recording, timecode sync, and performance tuning.
+
+### Playback
 
 Playback is paced against a monotonic clock, so a slow frame does not add drift. A subject with no data on a frame (`null`) is skipped for that frame, which allows sparse subjects such as a light cue.
 
