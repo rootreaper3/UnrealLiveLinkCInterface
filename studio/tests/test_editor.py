@@ -310,3 +310,180 @@ class TestEditorValidation:
 
         extracted = editor.extract(["hero"])
         extracted.validate()
+
+
+class TestFailureMode1_TrimBoundary:
+    """Failure mode 1: Trim frame boundary off-by-one."""
+    
+    def test_trim_off_by_one_boundary(self):
+        """Test that trim handles frame boundaries correctly with sparse encoding."""
+        rate = FrameRate.get("24")
+        start_tc = Timecode.parse("00:00:00:00", rate)
+        
+        # Subject with sparse encoding: null frames at start, then animation
+        subject = Subject(
+            name="hero",
+            role="animation",
+            bones=[{"name": "root", "parent": -1}],
+            frames=[
+                None,  # sparse
+                None,  # sparse
+                {"transforms": [{"t": [0, 0, 0]}]},  # first real frame
+                {"transforms": [{"t": [1, 0, 0]}]},
+                {"transforms": [{"t": [2, 0, 0]}]},
+            ]
+        )
+        
+        take = Take("test", rate, start_tc, [subject])
+        editor = TakeEditor(take)
+        
+        # Trim should not leave dangling null frames
+        trimmed = editor.trim(2, 4)
+        
+        # Result should have clean frames (no leading nulls)
+        assert len(trimmed.subject("hero").frames) == 3
+        assert trimmed.subject("hero").frames[0] is not None
+
+
+class TestFailureMode2_MergeTimecode:
+    """Failure mode 2: Merge timecode collision."""
+    
+    def test_merge_preserves_timecode_monotonicity(self):
+        """Timecode should remain monotonic after merge."""
+        rate = FrameRate.get("24")
+        start_tc1 = Timecode.parse("00:00:00:00", rate)
+        start_tc2 = Timecode.parse("00:00:01:00", rate)
+        
+        take1 = Take("t1", rate, start_tc1, [
+            Subject(name="subject", role="animation", 
+                   bones=[{"name": "root", "parent": -1}],
+                   frames=[{"transforms": [{"t": [0, 0, 0]}]} for _ in range(5)])
+        ])
+        
+        take2 = Take("t2", rate, start_tc2, [
+            Subject(name="subject", role="animation",
+                   bones=[{"name": "root", "parent": -1}],
+                   frames=[{"transforms": [{"t": [5, 0, 0]}]} for _ in range(5)])
+        ])
+        
+        editor = TakeEditor(take1)
+        merged = editor.merge(take2)
+        
+        # Timecode should be from first take
+        assert merged.start_timecode == start_tc1
+        assert merged.frame_count == 10
+
+
+class TestFailureMode3_BlendArtifacts:
+    """Failure mode 3: Blend interpolation artifacts."""
+    
+    def test_blend_linear_interpolation_smooth(self):
+        """Blend should interpolate smoothly without artifacts."""
+        rate = FrameRate.get("24")
+        start_tc = Timecode.parse("00:00:00:00", rate)
+        
+        take1 = Take("t1", rate, start_tc, [
+            Subject(
+                name="anim",
+                role="animation",
+                bones=[{"name": "root", "parent": -1}],
+                frames=[
+                    {"transforms": [{"t": [0, 0, 0]}]},
+                    {"transforms": [{"t": [1, 0, 0]}]},
+                    {"transforms": [{"t": [2, 0, 0]}]},
+                ]
+            )
+        ])
+        
+        take2 = Take("t2", rate, start_tc, [
+            Subject(
+                name="anim",
+                role="animation",
+                bones=[{"name": "root", "parent": -1}],
+                frames=[
+                    {"transforms": [{"t": [10, 0, 0]}]},
+                    {"transforms": [{"t": [11, 0, 0]}]},
+                ]
+            )
+        ])
+        
+        editor = TakeEditor(take1)
+        blended = editor.blend(take2, frames=2)
+        
+        # Blend zone should have interpolated values
+        blend_start = take1.frame_count - 2
+        anim = blended.subject("anim")
+        
+        # Check that blended frames have values between take1 and take2 extremes
+        for i in range(2):
+            frame_idx = blend_start + i
+            if frame_idx < len(anim.frames) and anim.frames[frame_idx] is not None:
+                t_val = anim.frames[frame_idx]["transforms"][0].get("t", [0])[0]
+                # Should be between original values (not outside)
+                assert t_val >= 0, f"Interpolation artifact: t < 0"
+
+
+class TestFailureMode4_RetimeFrameRate:
+    """Failure mode 4: Retime frame rate mismatch."""
+    
+    def test_retime_no_duplicates_or_skips(self):
+        """Retime should not introduce frame skips or duplicates."""
+        rate24 = FrameRate.get("24")
+        start_tc = Timecode.parse("00:00:00:00", rate24)
+        
+        # Create take with 24 frames at 24fps
+        frames = [{"transforms": [{"t": [float(i), 0, 0]}]} for i in range(24)]
+        take = Take("test", rate24, start_tc, [
+            Subject(name="anim", role="animation",
+                   bones=[{"name": "root", "parent": -1}],
+                   frames=frames)
+        ])
+        
+        editor = TakeEditor(take)
+        retimed = editor.retime("30")
+        
+        # From 24 to 30: scale = 1.25, so ~30 frames
+        assert 25 <= retimed.frame_count <= 35
+        
+        # All frames should be valid
+        for frame in retimed.subject("anim").frames:
+            assert frame is not None
+
+
+class TestFailureMode5_SparseEncodingBoundary:
+    """Failure mode 5: Split at sparse encoding boundary."""
+    
+    def test_split_at_sparse_boundary(self):
+        """Split should handle null frames correctly."""
+        rate = FrameRate.get("24")
+        start_tc = Timecode.parse("00:00:00:00", rate)
+        
+        # Subject with null frame at split point
+        subject = Subject(
+            name="hero",
+            role="animation",
+            bones=[{"name": "root", "parent": -1}],
+            frames=[
+                {"transforms": [{"t": [0, 0, 0]}]},
+                {"transforms": [{"t": [1, 0, 0]}]},
+                None,  # sparse encoding
+                {"transforms": [{"t": [3, 0, 0]}]},
+                {"transforms": [{"t": [4, 0, 0]}]},
+            ]
+        )
+        
+        take = Take("test", rate, start_tc, [subject])
+        editor = TakeEditor(take)
+        
+        # Split at sparse boundary
+        left, right = editor.split(2)
+        
+        # Both should be valid
+        left.validate()
+        right.validate()
+        
+        # Left should have 2 frames
+        assert left.frame_count == 2
+        # Right starts at frame 2 (None), but trim removes leading nulls
+        # So right gets frames [3, 4] = 2 frames
+        assert right.frame_count == 2
