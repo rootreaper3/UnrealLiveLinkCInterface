@@ -123,3 +123,66 @@ def test_morph_validation_rejects_out_of_range_values():
     )
     with pytest.raises(TakeError, match="morph value 1.5 out of range"):
         bad_morph.validate()
+
+
+def test_create_morph_subject():
+    """Verify Take.create_morph_subject() creates valid morph subjects."""
+    morph = Take.create_morph_subject("face", ["jawOpen", "eyeBlink"])
+    assert morph.name == "face"
+    assert morph.role == "morph"
+    assert morph.properties == ["jawOpen", "eyeBlink"]
+    morph.validate()
+
+
+def test_create_material_subject():
+    """Verify Take.create_material_subject() creates valid material subjects."""
+    material = Take.create_material_subject("armor", ["BaseColor", "Metallic"])
+    assert material.name == "armor"
+    assert material.role == "material"
+    assert material.properties == ["BaseColor", "Metallic"]
+    material.validate()
+
+
+def test_recorder_add_subject_morph():
+    """Verify recorder can add morph subjects."""
+    rec = TakeRecorder("morph_test")
+    rec.add_subject_morph("face", ["jawOpen", "eyeBlink"])
+
+    assert len(rec._take.subjects) == 1
+    assert rec._take.subjects[0].name == "face"
+    assert rec._take.subjects[0].role == "morph"
+
+
+def test_recorder_capture_morph():
+    """Verify recorder can capture morph frames."""
+    rec = TakeRecorder("morph_test")
+    rec.add_subject_morph("face", ["jawOpen", "eyeBlink"])
+
+    rec.capture({"face": {"values": [0.5, 0.0]}})
+    rec.capture({"face": {"values": [0.3, 1.0]}})
+
+    take = rec.take()
+    assert len(take.subject("face").frames) == 2
+    assert take.subject("face").frames[0]["values"] == [0.5, 0.0]
+
+
+def test_recorder_add_subject_material():
+    """Verify recorder can add material subjects."""
+    rec = TakeRecorder("material_test")
+    rec.add_subject_material("armor", ["BaseColor", "Metallic"])
+
+    assert len(rec._take.subjects) == 1
+    assert rec._take.subjects[0].name == "armor"
+    assert rec._take.subjects[0].role == "material"
+
+
+def test_recorder_capture_material():
+    """Verify recorder can capture material frames."""
+    rec = TakeRecorder("material_test")
+    rec.add_subject_material("armor", ["BaseColor", "Metallic"])
+
+    rec.capture({"armor": {"values": [[255, 200, 180, 255], 0.8]}})
+    rec.capture({"armor": {"values": [[250, 210, 190, 255], 0.9]}})
+
+    take = rec.take()
+    assert len(take.subject("armor").frames) == 2

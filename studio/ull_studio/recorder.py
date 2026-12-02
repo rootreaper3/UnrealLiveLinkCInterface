@@ -40,6 +40,22 @@ class TakeRecorder:
         self._take.validate()
         return subject
 
+    def add_subject_morph(self, name: str, properties: list[str]) -> Subject:
+        """Add a morph (blend shape) subject."""
+        subject = Take.create_morph_subject(name, properties)
+        subject.frames = [None] * self._frames
+        self._take.subjects.append(subject)
+        self._take.validate()
+        return subject
+
+    def add_subject_material(self, name: str, parameters: list[str]) -> Subject:
+        """Add a material subject."""
+        subject = Take.create_material_subject(name, parameters)
+        subject.frames = [None] * self._frames
+        self._take.subjects.append(subject)
+        self._take.validate()
+        return subject
+
     def capture(self, frames: dict[str, dict[str, Any]]) -> int:
         """Record one tick. Subjects missing from `frames` get no data on this tick. Returns the frame index."""
         unknown = set(frames) - {s.name for s in self._take.subjects}

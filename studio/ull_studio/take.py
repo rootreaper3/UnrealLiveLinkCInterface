@@ -205,6 +205,34 @@ class Take:
         return cls.from_json(data)
 
     @classmethod
+    def create_morph_subject(cls, name: str, properties: list[str]) -> Subject:
+        """Create a morph subject with given blend shape properties."""
+        if not name or not properties:
+            raise ValueError("Morph subject requires name and properties")
+        return Subject(
+            name=name,
+            role="morph",
+            properties=properties,
+            bones=[],
+            static={},
+            frames=[]
+        )
+
+    @classmethod
+    def create_material_subject(cls, name: str, parameters: list[str]) -> Subject:
+        """Create a material subject with given parameter names."""
+        if not name or not parameters:
+            raise ValueError("Material subject requires name and parameters")
+        return Subject(
+            name=name,
+            role="material",
+            properties=parameters,
+            bones=[],
+            static={},
+            frames=[]
+        )
+
+    @classmethod
     def from_skeleton_json(cls, data: dict[str, Any], *, subject: str, name: str = "take",
                            frame_rate: str = "24", start_timecode: str = "00:00:00:00") -> "Take":
         """Convert the nested `{"skeleton": ..., "animation": {bone: [{"t", "r"}]}}` export format
