@@ -8,6 +8,7 @@ from .timecode import FrameRate, Timecode
 from .take import Subject, Take, TakeError, ROLES
 from .player import TakePlayer
 from .recorder import TakeRecorder
+from .binary import TakeBinary
 
-__all__ = ["FrameRate", "Timecode", "Subject", "Take", "TakeError", "ROLES", "TakePlayer", "TakeRecorder"]
+__all__ = ["FrameRate", "Timecode", "Subject", "Take", "TakeError", "ROLES", "TakePlayer", "TakeRecorder", "TakeBinary"]
 __version__ = "1.0.0"
