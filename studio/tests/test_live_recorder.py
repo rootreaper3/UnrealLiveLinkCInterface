@@ -191,6 +191,103 @@ class TestSparseEncoding:
         assert rec._frames[1]['data']['hero'] is None
         assert rec._frames[2]['data']['hero'] is not None
 
+    def test_sparse_encoding_multiple_subjects(self):
+        """Test sparse encoding handles multiple subjects independently."""
+        rec = TakeLiveRecorder()
+
+        # Hero unchanged, cam changes
+        rec._inject_frame({
+            'timestamp': time.monotonic(),
+            'provider': 'test',
+            'data': {
+                'hero': {'values': [0.5]},
+                'cam': {'transform': {'t': [0, 0, 100]}}
+            }
+        })
+        rec._inject_frame({
+            'timestamp': time.monotonic(),
+            'provider': 'test',
+            'data': {
+                'hero': {'values': [0.5]},  # Unchanged
+                'cam': {'transform': {'t': [1, 1, 100]}}  # Changed
+            }
+        })
+
+        rec._apply_sparse_encoding()
+
+        # Hero should be sparse, cam should be kept
+        assert rec._frames[1]['data']['hero'] is None
+        assert rec._frames[1]['data']['cam'] is not None
+
+    def test_sparse_encoding_maintains_first_frame(self):
+        """Test sparse encoding always keeps first frame of each subject."""
+        rec = TakeLiveRecorder()
+
+        # All frames identical
+        for i in range(5):
+            rec._inject_frame({
+                'timestamp': time.monotonic(),
+                'provider': 'test',
+                'data': {'hero': {'values': [0.5]}}
+            })
+
+        rec._apply_sparse_encoding()
+
+        # First frame always kept
+        assert rec._frames[0]['data']['hero'] is not None
+        # Rest sparse
+        for frame in rec._frames[1:]:
+            assert frame['data']['hero'] is None
+
+    def test_sparse_encoding_with_transforms(self):
+        """Test sparse encoding works with animation transforms."""
+        rec = TakeLiveRecorder()
+
+        # Same transform for two frames
+        transform = {'r': [0, 0, 0, 1], 't': [0, 0, 100]}
+
+        for i in range(3):
+            rec._inject_frame({
+                'timestamp': time.monotonic(),
+                'provider': 'test',
+                'data': {
+                    'hero': {'transforms': [transform, transform]}
+                }
+            })
+
+        rec._apply_sparse_encoding()
+
+        # First kept, rest sparse
+        assert rec._frames[0]['data']['hero'] is not None
+        assert rec._frames[1]['data']['hero'] is None
+        assert rec._frames[2]['data']['hero'] is None
+
+    def test_sparse_encoding_file_size_reduction(self):
+        """Test that sparse encoding reduces serialized size."""
+        import json
+
+        rec = TakeLiveRecorder()
+
+        # 100 identical frames
+        for _ in range(100):
+            rec._inject_frame({
+                'timestamp': time.monotonic(),
+                'provider': 'test',
+                'data': {'hero': {'values': [0.5]}}
+            })
+
+        # Size before sparse encoding
+        take_before = rec.take()
+        json_before = json.dumps(take_before.to_json())
+
+        # Apply sparse and create new take
+        rec._apply_sparse_encoding()
+        take_after = rec.take()
+        json_after = json.dumps(take_after.to_json())
+
+        # Sparse should be smaller (fewer non-null frames)
+        assert len(json_after) < len(json_before)
+
 
 class TestFrameCallbacks:
     """Task 2: Live Link stream hooking and frame callbacks."""
