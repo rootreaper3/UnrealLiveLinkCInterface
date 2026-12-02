@@ -1,0 +1,198 @@
+"""Live recording from Unreal Live Link stream with real-time performance."""
+
+import pytest
+import time
+from ull_studio import FrameRate, Timecode, Take, TakeLiveRecorder
+
+
+BONES = [{"name": "root", "parent": -1}, {"name": "pelvis", "parent": 0}]
+
+
+class TestTakeLiveRecorderBase:
+    """Task 1: TakeLiveRecorder base class with start/stop/is_recording, ring buffer."""
+
+    def test_init_defaults(self):
+        """Test TakeLiveRecorder initialization with defaults."""
+        rec = TakeLiveRecorder()
+        assert not rec.is_recording
+        assert rec.take_name == "live_recording"
+        assert rec.frame_rate == FrameRate.get("24")
+        assert rec.start_timecode == Timecode.parse("01:00:00:00", FrameRate.get("24"))
+        assert rec.cache_frames == 500
+
+    def test_init_custom_params(self):
+        """Test TakeLiveRecorder initialization with custom parameters."""
+        rec = TakeLiveRecorder(
+            provider_name="Mobu_Stage",
+            subjects=["hero", "cam"],
+            take_name="sc010_take",
+            frame_rate="23.98",
+            start_timecode="02:00:00:00",
+            cache_frames=1000
+        )
+        assert rec.provider_name == "Mobu_Stage"
+        assert rec.subjects == ["hero", "cam"]
+        assert rec.take_name == "sc010_take"
+        assert rec.frame_rate == FrameRate.get("23.98")
+        assert rec.start_timecode == Timecode.parse("02:00:00:00", FrameRate.get("23.98"))
+        assert rec.cache_frames == 1000
+        assert not rec.is_recording
+
+    def test_start_stop_recording(self):
+        """Test start() and stop() methods."""
+        rec = TakeLiveRecorder()
+        assert not rec.is_recording
+        rec.start()
+        assert rec.is_recording
+        take = rec.stop()
+        assert not rec.is_recording
+        assert isinstance(take, Take)
+
+    def test_take_method_returns_take(self):
+        """Test take() returns a Take object."""
+        rec = TakeLiveRecorder(take_name="test_take")
+        take = rec.take()
+        assert isinstance(take, Take)
+        assert take.name == "test_take"
+
+    def test_ring_buffer_capacity(self):
+        """Test ring buffer doesn't exceed cache_frames limit."""
+        rec = TakeLiveRecorder(cache_frames=5)
+        # Inject mock frames
+        for i in range(10):
+            rec._inject_frame({
+                'timestamp': time.monotonic(),
+                'provider': 'test',
+                'data': {'hero': {'transforms': [{}, {}], 'values': [i]}}
+            })
+        # Should only keep 5 most recent frames
+        assert len(rec._frames) <= rec.cache_frames
+
+    def test_provider_name_filter(self):
+        """Test provider filtering on frame injection."""
+        rec = TakeLiveRecorder(provider_name="Mobu_Stage", cache_frames=100)
+        rec._inject_frame({
+            'timestamp': time.monotonic(),
+            'provider': 'Mobu_Stage',
+            'data': {'hero': {}}
+        })
+        rec._inject_frame({
+            'timestamp': time.monotonic(),
+            'provider': 'Other_Provider',
+            'data': {'hero': {}}
+        })
+        # Only Mobu_Stage frame should be recorded
+        assert len(rec._frames) == 1
+        assert rec._frames[0]['provider'] == 'Mobu_Stage'
+
+
+class TestTimecodeSync:
+    """Task 3: Timecode synchronization with drift detection."""
+
+    def test_advance_timecode_per_frame(self):
+        """Test timecode advances correctly per frame."""
+        rec = TakeLiveRecorder(frame_rate="24", start_timecode="01:00:00:00")
+        tc0 = rec._advance_timecode()
+        tc1 = rec._advance_timecode()
+        tc2 = rec._advance_timecode()
+        assert str(tc0) == "01:00:00:01"
+        assert str(tc1) == "01:00:00:02"
+        assert str(tc2) == "01:00:00:03"
+
+    def test_timecode_wrap_at_24_hours(self):
+        """Test timecode wraps correctly at 24-hour boundary."""
+        # Start near midnight
+        rec = TakeLiveRecorder(
+            frame_rate="23.98",
+            start_timecode="23:59:59:00"
+        )
+        # Advance to past midnight
+        for _ in range(100):
+            rec._advance_timecode()
+        # Should wrap back to 00:00:00:xx
+        tc = rec._advance_timecode()
+        assert str(tc).startswith("00:")
+
+    def test_drift_detection(self):
+        """Test drift detection logs warning when frame time deviates."""
+        rec = TakeLiveRecorder(frame_rate="24")
+        expected_time = 1.0 / 24.0  # ~41.67ms per frame at 24fps
+
+        # Normal timing (small drift)
+        drift = rec._check_drift(expected_time + 0.001)
+        assert drift < 0.1
+
+        # Large drift (>100ms)
+        large_drift = rec._check_drift(expected_time + 0.15)
+        assert large_drift > 0.1
+
+
+class TestSparseEncoding:
+    """Task 4: Sparse encoding during capture (omit unchanged frames)."""
+
+    def test_sparse_encoding_removes_unchanged(self):
+        """Test sparse encoding marks unchanged subject data as null."""
+        rec = TakeLiveRecorder()
+
+        # Same data for two frames
+        rec._inject_frame({
+            'timestamp': time.monotonic(),
+            'provider': 'test',
+            'data': {'hero': {'values': [0.5]}}
+        })
+        rec._inject_frame({
+            'timestamp': time.monotonic(),
+            'provider': 'test',
+            'data': {'hero': {'values': [0.5]}}  # Unchanged
+        })
+        rec._inject_frame({
+            'timestamp': time.monotonic(),
+            'provider': 'test',
+            'data': {'hero': {'values': [0.7]}}  # Changed
+        })
+
+        # Apply sparse encoding
+        rec._apply_sparse_encoding()
+
+        # First frame kept, second marked sparse, third kept
+        assert rec._frames[0]['data']['hero'] is not None
+        assert rec._frames[1]['data']['hero'] is None
+        assert rec._frames[2]['data']['hero'] is not None
+
+
+class TestMemoryEfficiency:
+    """Task 5: Real-time performance optimization."""
+
+    def test_memory_footprint_bounded(self):
+        """Test that ring buffer keeps memory bounded."""
+        import tracemalloc
+
+        rec = TakeLiveRecorder(cache_frames=500, compress=True)
+
+        tracemalloc.start()
+
+        # Inject 1000 frames (2x the cache size)
+        for i in range(1000):
+            rec._inject_frame({
+                'timestamp': time.monotonic(),
+                'provider': 'test',
+                'data': {
+                    'hero': {'transforms': [{}, {}], 'values': [float(i % 100) / 100]},
+                    'cam': {'transform': {'t': [i, i, i]}}
+                }
+            })
+
+        current, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
+
+        # Peak memory should be reasonable (less than 100MB for mock data)
+        peak_mb = peak / 1024 / 1024
+        assert peak_mb < 100, f"Peak memory too high: {peak_mb}MB"
+
+    def test_compression_option(self):
+        """Test compression can be enabled/disabled."""
+        rec_compressed = TakeLiveRecorder(compress=True)
+        rec_uncompressed = TakeLiveRecorder(compress=False)
+
+        assert rec_compressed.compress is True
+        assert rec_uncompressed.compress is False
