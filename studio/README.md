@@ -15,6 +15,8 @@ export PYTHONPATH=$PWD/../build/pyUnrealLiveLink:$PYTHONPATH
 
 ## Command line
 
+### Record, convert, play
+
 ```bash
 # validate a take and list its subjects
 ull-studio info sc010_tk03.json
@@ -29,6 +31,30 @@ ull-studio play sc010_tk03.json --library /path/to/libUnrealLiveLinkCInterface.s
 ull-studio play hero.json shotcam.json --provider "Stage A" \
     --static-endpoint 192.168.1.20:6666 --static-endpoint 192.168.1.21:6666 --loop
 ```
+
+### Edit and optimize takes
+
+```bash
+# trim unwanted frames
+ull-studio take-edit capture.json --trim 10 500 --output trimmed.json
+
+# extract specific subjects
+ull-studio take-edit full_take.json --extract hero shotcam --output subjects_only.json
+
+# merge two takes with blend
+ull-studio take-edit take1.json --merge take2.json --blend 15 --output merged.json
+
+# retime to different frame rate
+ull-studio take-edit capture.json --retime 30 --output retimed.json
+
+# validate a take with performance diagnostics
+ull-studio validate capture.json --verbose
+
+# optimize for storage (compression)
+ull-studio optimize capture.json --compress --output optimized.utk
+```
+
+See [FEATURES_TAKE_EDITING.md](../docs/FEATURES_TAKE_EDITING.md) for detailed workflows.
 
 ## Python API
 
