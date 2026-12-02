@@ -117,3 +117,67 @@ class TestBinaryWriteRead:
         finally:
             Path(uncompressed_path).unlink()
             Path(compressed_path).unlink()
+
+    def test_binary_serialization_with_morphs(self):
+        """Verify binary format serializes morph subjects with compression."""
+        take = Take(
+            name="morph_test",
+            frame_rate="24",
+            start_timecode="01:00:00:00",
+            subjects=[
+                Subject(
+                    name="face",
+                    role="morph",
+                    properties=["jawOpen", "eyeBlink"],
+                    frames=[
+                        {"values": [0.5, 0.0]},
+                        {"values": [0.3, 1.0]},
+                    ]
+                )
+            ]
+        )
+
+        with tempfile.NamedTemporaryFile(suffix=".utk", delete=False) as f:
+            utk_path = f.name
+
+        try:
+            TakeBinary.save(take, utk_path, compress=True)
+            loaded = TakeBinary.load(utk_path)
+
+            assert loaded.subjects[0].name == "face"
+            assert loaded.subjects[0].role == "morph"
+            assert loaded.subjects[0].frames[0]["values"] == [0.5, 0.0]
+            assert loaded.subjects[0].frames[1]["values"] == [0.3, 1.0]
+        finally:
+            Path(utk_path).unlink()
+
+    def test_binary_serialization_with_materials(self):
+        """Verify binary format serializes material subjects."""
+        take = Take(
+            name="material_test",
+            frame_rate="24",
+            start_timecode="01:00:00:00",
+            subjects=[
+                Subject(
+                    name="armor",
+                    role="material",
+                    properties=["BaseColor", "Metallic"],
+                    frames=[
+                        {"values": [[255, 200, 180, 255], 0.8]},
+                        {"values": [[250, 210, 190, 255], 0.9]},
+                    ]
+                )
+            ]
+        )
+
+        with tempfile.NamedTemporaryFile(suffix=".utk", delete=False) as f:
+            utk_path = f.name
+
+        try:
+            TakeBinary.save(take, utk_path, compress=True)
+            loaded = TakeBinary.load(utk_path)
+
+            assert loaded.subjects[0].role == "material"
+            assert loaded.subjects[0].frames[0]["values"] == [[255, 200, 180, 255], 0.8]
+        finally:
+            Path(utk_path).unlink()

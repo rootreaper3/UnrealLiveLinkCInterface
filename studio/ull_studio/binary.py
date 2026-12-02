@@ -100,14 +100,26 @@ class TakeBinary:
             f.write(MAGIC)
             f.write(struct.pack("<I", VERSION))
 
-            # Prepare metadata JSON
+            # Prepare metadata JSON (includes full subject schema)
+            subjects_data = []
+            for subject in take.subjects:
+                subj_dict = {
+                    "name": subject.name,
+                    "role": subject.role,
+                    "properties": subject.properties,
+                    "bones": subject.bones,
+                    "static": subject.static
+                }
+                subjects_data.append(subj_dict)
+
             metadata = {
                 "format": "ull-take",
                 "version": 1,
                 "name": take.name,
-                "frame_rate": take.frame_rate,
-                "start_timecode": take.start_timecode,
-                "metadata": take.metadata
+                "frame_rate": str(take.frame_rate),
+                "start_timecode": str(take.start_timecode),
+                "metadata": take.metadata,
+                "subjects": subjects_data
             }
             metadata_json = json.dumps(metadata)
             metadata_bytes = metadata_json.encode("utf-8")
@@ -220,11 +232,25 @@ class TakeBinary:
                 marker = struct.unpack("<I", f.read(4))[0]
                 frame_index.append((offset, length, marker))
 
-            # Create subjects with minimal data
+            # Create subjects from metadata
             subjects = []
+            subjects_metadata = metadata.get("subjects", [])
             for i in range(subject_count):
-                subjects.append(Subject(name=f"subject_{i}", role="basic"))
-                subjects[i].frames = []
+                if i < len(subjects_metadata):
+                    # Use metadata if available
+                    subj_meta = subjects_metadata[i]
+                    subj = Subject(
+                        name=subj_meta.get("name", f"subject_{i}"),
+                        role=subj_meta.get("role", "basic"),
+                        properties=subj_meta.get("properties", []),
+                        bones=subj_meta.get("bones", []),
+                        static=subj_meta.get("static", {})
+                    )
+                else:
+                    # Fallback for older format
+                    subj = Subject(name=f"subject_{i}", role="basic")
+                subj.frames = []
+                subjects.append(subj)
 
             # Read frame data
             for frame_idx in range(frame_count):
