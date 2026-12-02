@@ -93,3 +93,33 @@ def test_cli_reports_bad_take(tmp_path, capsys):
     bad.write_text("{}")
     assert main(["info", str(bad)]) == 1
     assert "not a take file" in capsys.readouterr().err
+
+
+def test_morph_subject_creation():
+    """Verify morph subjects can be created and validated."""
+    from ull_studio import Subject
+    morph_subj = Subject(
+        name="face_morphs",
+        role="morph",
+        properties=["jawOpen", "eyeBlink"],
+        frames=[
+            {"values": [0.5, 0.0]},
+            {"values": [0.3, 1.0]},
+        ]
+    )
+    morph_subj.validate()
+    assert morph_subj.role == "morph"
+    assert len(morph_subj.properties) == 2
+
+
+def test_morph_validation_rejects_out_of_range_values():
+    """Verify morph values must be in [0, 1]."""
+    from ull_studio import Subject
+    bad_morph = Subject(
+        name="bad",
+        role="morph",
+        properties=["test"],
+        frames=[{"values": [1.5]}]
+    )
+    with pytest.raises(TakeError, match="morph value 1.5 out of range"):
+        bad_morph.validate()

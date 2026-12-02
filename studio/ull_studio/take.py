@@ -35,7 +35,7 @@ from .timecode import FrameRate, Timecode
 
 FORMAT = "ull-take"
 VERSION = 1
-ROLES = ("basic", "transform", "animation", "camera", "light")
+ROLES = ("basic", "transform", "animation", "camera", "light", "morph", "material")
 
 CAMERA_STATIC_KEYS = (
     "field_of_view", "aspect_ratio", "focal_length", "projection_mode", "aperture", "focus_distance", "film_back",
@@ -91,6 +91,13 @@ class Subject:
                     raise TakeError(f"{where} frame {number}: {count} transforms for {len(self.bones)} bones")
                 for transform in transforms:
                     _check_transform(transform, where, number)
+            elif self.role == "morph":
+                values = frame.get("values", [])
+                for val_idx, val in enumerate(values):
+                    if not isinstance(val, (int, float)) or not (0 <= val <= 1):
+                        raise TakeError(
+                            f"{where} frame {number} property {val_idx}: "
+                            f"morph value {val} out of range [0, 1]")
             elif self.role in ("transform", "camera", "light"):
                 _check_transform(frame.get("transform", {}), where, number)
 
