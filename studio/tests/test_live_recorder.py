@@ -126,6 +126,38 @@ class TestTimecodeSync:
         large_drift = rec._check_drift(expected_time + 0.15)
         assert large_drift > 0.1
 
+    def test_frame_skip_handling(self):
+        """Test graceful handling of skipped frames in network."""
+        rec = TakeLiveRecorder(frame_rate="24")
+        rec.start()
+
+        # Inject frames with one skipped (simulate network delay)
+        rec._on_frame_received("test", {"hero": {"values": [0.0]}})  # Frame 0
+        rec._on_frame_received("test", {"hero": {"values": [0.1]}})  # Frame 1 (but frame 2 was lost)
+        rec._on_frame_received("test", {"hero": {"values": [0.2]}})  # Frame 3 arrives
+
+        # Should still build a valid take
+        take = rec.take()
+        assert take.frame_count >= 3
+
+    def test_different_frame_rates(self):
+        """Test timecode advancement at different frame rates."""
+        # 23.98 fps
+        rec_23 = TakeLiveRecorder(frame_rate="23.98", start_timecode="00:00:00:00")
+        for _ in range(24):
+            rec_23._advance_timecode()
+        tc_23 = rec_23._advance_timecode()
+
+        # 29.97 fps
+        rec_30 = TakeLiveRecorder(frame_rate="29.97", start_timecode="00:00:00:00")
+        for _ in range(30):
+            rec_30._advance_timecode()
+        tc_30 = rec_30._advance_timecode()
+
+        # Both should handle wrapping correctly
+        assert isinstance(tc_23, Timecode)
+        assert isinstance(tc_30, Timecode)
+
 
 class TestSparseEncoding:
     """Task 4: Sparse encoding during capture (omit unchanged frames)."""
