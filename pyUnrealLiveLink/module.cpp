@@ -332,6 +332,27 @@ static void UpdateAnimationFrame(const std::string & subject_name, const double 
     }
 }
 
+// Morph blend shape data structure
+struct ULLMorphFrame {
+    char name[256];           // Subject name
+    char property[256];       // Property name (e.g., "jawOpen")
+    float weight;             // Weight value [0, 1]
+    int32_t frame_index;      // Frame number
+};
+
+// Material parameter data structure
+struct ULLMaterialFrame {
+    char name[256];           // Subject name
+    char parameter[256];      // Parameter name (e.g., "BaseColor")
+    uint8_t param_type;       // 0=float, 1=color, 2=texture
+    union {
+        float float_value;
+        struct { uint8_t r, g, b, a; } color_value;
+        char texture_path[512];
+    } value;
+    int32_t frame_index;      // Frame number
+};
+
 PYBIND11_MODULE(pyUnrealLiveLink, m) {
 
     pybind11::enum_<UnrealLiveLink_TimecodeFormat>(m, "TimecodeFormat")
