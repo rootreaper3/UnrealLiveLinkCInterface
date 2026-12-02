@@ -117,6 +117,42 @@ class TakeLiveRecorder:
         )
         return take
 
+    def _on_frame_received(self, provider_name: str, subjects_data: dict[str, Any]) -> None:
+        """Callback when a frame arrives from Unreal Live Link stream.
+
+        This is the main entry point for frame data from Live Link. Can be called
+        directly or hooked to pyUnrealLiveLink frame callbacks.
+
+        Args:
+            provider_name: Name of the Live Link provider sending the frame.
+            subjects_data: Dict mapping subject name to frame data.
+        """
+        # Filter by provider if specified
+        if self.provider_name and provider_name != self.provider_name:
+            return
+
+        # Filter subjects if specified
+        filtered_data = subjects_data
+        if self.subjects:
+            filtered_data = {
+                name: data for name, data in subjects_data.items()
+                if name in self.subjects
+            }
+
+        # Create frame entry
+        frame_entry = {
+            'timestamp': time.monotonic(),
+            'provider': provider_name,
+            'data': filtered_data
+        }
+
+        # Add to ring buffer
+        self._frames.append(frame_entry)
+
+        # Enforce ring buffer capacity
+        if len(self._frames) > self.cache_frames:
+            self._frames.pop(0)
+
     def _inject_frame(self, frame_data: dict[str, Any]) -> None:
         """Inject a frame from Live Link stream (internal/mock use).
 

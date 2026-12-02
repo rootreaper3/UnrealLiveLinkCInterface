@@ -160,6 +160,70 @@ class TestSparseEncoding:
         assert rec._frames[2]['data']['hero'] is not None
 
 
+class TestFrameCallbacks:
+    """Task 2: Live Link stream hooking and frame callbacks."""
+
+    def test_on_frame_received_callback(self):
+        """Test frame received callback is processed."""
+        rec = TakeLiveRecorder(provider_name="test_provider", cache_frames=100)
+
+        # Simulate frame from Live Link
+        rec._on_frame_received("test_provider", {
+            "hero": {"transforms": [{}, {}], "values": [0.5]},
+            "cam": {"transform": {}}
+        })
+
+        # Frames should be buffered
+        assert len(rec._frames) == 1
+
+    def test_on_frame_received_filters_provider(self):
+        """Test provider filtering on frame callback."""
+        rec = TakeLiveRecorder(provider_name="Mobu_Stage", cache_frames=100)
+
+        # Frame from correct provider
+        rec._on_frame_received("Mobu_Stage", {"hero": {"values": [1.0]}})
+        assert len(rec._frames) == 1
+
+        # Frame from wrong provider (should be ignored)
+        rec._on_frame_received("Other_Provider", {"hero": {"values": [2.0]}})
+        assert len(rec._frames) == 1  # Still 1
+
+    def test_on_frame_received_filters_subjects(self):
+        """Test subject filtering on frame callback."""
+        rec = TakeLiveRecorder(subjects=["hero", "cam"], cache_frames=100)
+
+        # Inject frame with extra subject
+        rec._on_frame_received("test", {
+            "hero": {"values": [0.5]},
+            "cam": {"transform": {}},
+            "extra": {"data": [1]}  # Should be filtered out
+        })
+
+        take = rec.take()
+        subject_names = {s.name for s in take.subjects}
+        assert "hero" in subject_names
+        assert "cam" in subject_names
+        assert "extra" not in subject_names
+
+    def test_recording_accumulates_frames(self):
+        """Test recording accumulates frames during capture."""
+        rec = TakeLiveRecorder()
+        rec.start()
+
+        # Simulate incoming frames
+        for i in range(10):
+            rec._on_frame_received("test", {
+                "hero": {"values": [float(i) / 10]}
+            })
+
+        assert rec.is_recording
+        assert len(rec._frames) == 10
+
+        take = rec.stop()
+        assert not rec.is_recording
+        assert take.frame_count > 0
+
+
 class TestMemoryEfficiency:
     """Task 5: Real-time performance optimization."""
 
