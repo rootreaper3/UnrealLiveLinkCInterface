@@ -35,7 +35,7 @@ from .timecode import FrameRate, Timecode
 
 FORMAT = "ull-take"
 VERSION = 1
-ROLES = ("basic", "transform", "animation", "camera", "light")
+ROLES = ("basic", "transform", "animation", "camera", "light", "morph", "material")
 
 CAMERA_STATIC_KEYS = (
     "field_of_view", "aspect_ratio", "focal_length", "projection_mode", "aperture", "focus_distance", "film_back",
@@ -91,6 +91,13 @@ class Subject:
                     raise TakeError(f"{where} frame {number}: {count} transforms for {len(self.bones)} bones")
                 for transform in transforms:
                     _check_transform(transform, where, number)
+            elif self.role == "morph":
+                values = frame.get("values", [])
+                for val_idx, val in enumerate(values):
+                    if not isinstance(val, (int, float)) or not (0 <= val <= 1):
+                        raise TakeError(
+                            f"{where} frame {number} property {val_idx}: "
+                            f"morph value {val} out of range [0, 1]")
             elif self.role in ("transform", "camera", "light"):
                 _check_transform(frame.get("transform", {}), where, number)
 
@@ -182,11 +189,48 @@ class Take:
 
     @classmethod
     def load(cls, path: str | Path) -> "Take":
+        from .binary import TakeBinary
+
+        # Auto-detect format
+        format_type = TakeBinary.detect_format(str(path))
+
+        if format_type == "binary":
+            return TakeBinary.load(str(path))
+
+        # Try JSON (default for unknown or explicit json)
         try:
             data = json.loads(Path(path).read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise TakeError(f"{path}: invalid JSON ({exc})") from None
         return cls.from_json(data)
+
+    @classmethod
+    def create_morph_subject(cls, name: str, properties: list[str]) -> Subject:
+        """Create a morph subject with given blend shape properties."""
+        if not name or not properties:
+            raise ValueError("Morph subject requires name and properties")
+        return Subject(
+            name=name,
+            role="morph",
+            properties=properties,
+            bones=[],
+            static={},
+            frames=[]
+        )
+
+    @classmethod
+    def create_material_subject(cls, name: str, parameters: list[str]) -> Subject:
+        """Create a material subject with given parameter names."""
+        if not name or not parameters:
+            raise ValueError("Material subject requires name and parameters")
+        return Subject(
+            name=name,
+            role="material",
+            properties=parameters,
+            bones=[],
+            static={},
+            frames=[]
+        )
 
     @classmethod
     def from_skeleton_json(cls, data: dict[str, Any], *, subject: str, name: str = "take",

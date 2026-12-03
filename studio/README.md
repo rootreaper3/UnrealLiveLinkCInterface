@@ -15,6 +15,8 @@ export PYTHONPATH=$PWD/../build/pyUnrealLiveLink:$PYTHONPATH
 
 ## Command line
 
+### Record, convert, play
+
 ```bash
 # validate a take and list its subjects
 ull-studio info sc010_tk03.json
@@ -30,7 +32,33 @@ ull-studio play hero.json shotcam.json --provider "Stage A" \
     --static-endpoint 192.168.1.20:6666 --static-endpoint 192.168.1.21:6666 --loop
 ```
 
+### Edit and optimize takes
+
+```bash
+# trim unwanted frames
+ull-studio take-edit capture.json --trim 10 500 --output trimmed.json
+
+# extract specific subjects
+ull-studio take-edit full_take.json --extract hero shotcam --output subjects_only.json
+
+# merge two takes with blend
+ull-studio take-edit take1.json --merge take2.json --blend 15 --output merged.json
+
+# retime to different frame rate
+ull-studio take-edit capture.json --retime 30 --output retimed.json
+
+# validate a take with performance diagnostics
+ull-studio validate capture.json --verbose
+
+# optimize for storage (compression)
+ull-studio optimize capture.json --compress --output optimized.utk
+```
+
+See [FEATURES_TAKE_EDITING.md](../docs/FEATURES_TAKE_EDITING.md) for detailed workflows.
+
 ## Python API
+
+### Manual Recording (TakeRecorder)
 
 ```python
 from ull_studio import TakeRecorder, TakePlayer, Take
@@ -50,6 +78,32 @@ pyUnrealLiveLink.load()
 pyUnrealLiveLink.start_live_link()
 TakePlayer(Take.load("sc010_tk03.json"), pyUnrealLiveLink).play(loop=True)
 ```
+
+### Live Recording (TakeLiveRecorder)
+
+Record directly from the Unreal Live Link stream without manual capture calls:
+
+```python
+from ull_studio import TakeLiveRecorder
+
+# Start live recording from Unreal Live Link
+recorder = TakeLiveRecorder(
+    provider_name="Mobu_Stage",
+    subjects=["hero", "shotcam"],
+    frame_rate="23.98",
+    start_timecode="01:00:00:00"
+)
+
+recorder.start()
+# Frames arrive automatically from Live Link stream...
+time.sleep(300)  # Record for 5 minutes
+take = recorder.stop()
+take.save("live_recording.utk", sparse=True, compress=True)
+```
+
+See [FEATURES_LIVE_RECORDING.md](../docs/FEATURES_LIVE_RECORDING.md) for details on real-time recording, timecode sync, and performance tuning.
+
+### Playback
 
 Playback is paced against a monotonic clock, so a slow frame does not add drift. A subject with no data on a frame (`null`) is skipped for that frame, which allows sparse subjects such as a light cue.
 
