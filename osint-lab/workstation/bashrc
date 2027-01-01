@@ -1,0 +1,10 @@
+# shellcheck shell=bash
+[ -f /etc/motd ] && cat /etc/motd
+export PS1='\[\e[32m\]osint-lab\[\e[0m\]:\w\$ '
+export HISTFILE=/workspace/.bash_history
+export HISTSIZE=5000
+export LAB_DOMAIN=acmelogistics.lab
+alias ll='ls -alF'
+alias dig='dig +noall +answer'
+alias harvest='theHarvester'
+cd /workspace 2>/dev/null || true

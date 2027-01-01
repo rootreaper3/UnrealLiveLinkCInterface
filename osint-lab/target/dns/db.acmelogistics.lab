@@ -1,0 +1,26 @@
+$ORIGIN acmelogistics.lab.
+$TTL 300
+@       IN SOA  ns1.acmelogistics.lab. hostmaster.acmelogistics.lab. (2024040201 3600 600 86400 300)
+@       IN NS   ns1.acmelogistics.lab.
+ns1     IN A    172.28.0.53
+@       IN A    172.28.0.10
+@       IN MX   10 mail.acmelogistics.lab.
+@       IN TXT  "v=spf1 include:_spf.google.com include:mailgun.org ip4:172.28.0.10 -all"
+@       IN TXT  "google-site-verification=acme-lab-9f8e7d6c"
+@       IN TXT  "FLAG{spf_records_reveal_vendors}"
+_dmarc  IN TXT  "v=DMARC1; p=none; rua=mailto:dmarc@acmelogistics.lab"
+www     IN A    172.28.0.10
+dev     IN A    172.28.0.10
+staging IN A    172.28.0.10
+intranet IN A   172.28.0.10
+old     IN A    172.28.0.10
+mail    IN A    172.28.0.10
+vpn     IN A    172.28.0.10
+git     IN A    172.28.0.10
+jenkins IN A    172.28.0.10
+ci      IN CNAME jenkins.acmelogistics.lab.
+wms     IN A    172.28.0.10
+analytics IN A  172.28.0.10
+blog    IN A    172.28.0.10
+db01    IN A    172.28.0.20
+dc01    IN A    172.28.0.21

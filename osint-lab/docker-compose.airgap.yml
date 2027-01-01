@@ -1,0 +1,5 @@
+# Override: make the lab network internal so no container can reach the
+# internet. Only the self-hosted targets are reachable.
+networks:
+  labnet:
+    internal: true

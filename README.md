@@ -72,6 +72,10 @@ The tests load the mock shared object through the normal loader, so the C API, t
 
 [docs/STUDIO_PIPELINE.md](docs/STUDIO_PIPELINE.md) covers a whole studio setup: MotionBuilder (MobuLiveLink) and custom tools streaming side by side, networking across stage machines, timecode, recording and troubleshooting.
 
+## OSINT lab
+
+[`osint-lab/`](osint-lab/README.md) is a standalone, Docker Compose based open-source-intelligence training environment: an analyst workstation image with common recon tooling and a fully fictional, self-hosted target organisation (web vhosts, DNS zone, EXIF'd images, paste site) with ten flagged challenges. It is independent of the Live Link code; see its README for `make build && make up && make shell`.
+
  
 ## Link C Interface library to specific or multiple instances of Unreal
 
