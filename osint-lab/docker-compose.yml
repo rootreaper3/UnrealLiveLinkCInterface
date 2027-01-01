@@ -1,0 +1,114 @@
+# OSINT Lab - isolated practice environment
+#
+#   workstation  analyst shell with recon tooling      docker compose run --rm workstation
+#   target-web   fictional "Acme Logistics" vhosts     http://www.acmelogistics.lab (from inside)
+#   target-dns   authoritative DNS for *.lab zones     172.28.0.53
+#   spiderfoot   SpiderFoot web UI                     http://localhost:5001
+#   cyberchef    CyberChef                             http://localhost:8000
+#
+# Air-gapped mode (no internet from any lab container):
+#   docker compose -f docker-compose.yml -f docker-compose.airgap.yml up -d
+
+name: osint-lab
+
+networks:
+  labnet:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+volumes:
+  spiderfoot-data:
+
+services:
+  target-dns:
+    image: coredns/coredns:1.12.1
+    container_name: osint-target-dns
+    command: ["-conf", "/zones/Corefile"]
+    volumes:
+      - ./target/dns:/zones:ro
+    networks:
+      labnet:
+        ipv4_address: 172.28.0.53
+    restart: unless-stopped
+
+  target-web:
+    build: ./target
+    container_name: osint-target-web
+    depends_on:
+      - target-dns
+    networks:
+      labnet:
+        ipv4_address: 172.28.0.10
+        aliases:
+          - acmelogistics.lab
+          - www.acmelogistics.lab
+          - dev.acmelogistics.lab
+          - staging.acmelogistics.lab
+          - intranet.acmelogistics.lab
+          - old.acmelogistics.lab
+    restart: unless-stopped
+
+  target-paste:
+    build: ./target
+    container_name: osint-target-paste
+    networks:
+      labnet:
+        ipv4_address: 172.28.0.11
+        aliases:
+          - pastelab.lab
+          - www.pastelab.lab
+    restart: unless-stopped
+
+  workstation:
+    build: ./workstation
+    container_name: osint-workstation
+    hostname: osint-lab
+    stdin_open: true
+    tty: true
+    dns:
+      - 172.28.0.53
+    dns_search:
+      - acmelogistics.lab
+    environment:
+      SHODAN_API_KEY: ${SHODAN_API_KEY:-}
+      CENSYS_API_ID: ${CENSYS_API_ID:-}
+      CENSYS_API_SECRET: ${CENSYS_API_SECRET:-}
+    volumes:
+      - ./workspace:/workspace
+      - ./challenges:/challenges:ro
+    depends_on:
+      - target-dns
+      - target-web
+      - target-paste
+    networks:
+      labnet:
+        ipv4_address: 172.28.0.100
+    restart: "no"
+
+  spiderfoot:
+    build:
+      context: https://github.com/smicallef/spiderfoot.git#v4.0
+    container_name: osint-spiderfoot
+    dns:
+      - 172.28.0.53
+    ports:
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - spiderfoot-data:/var/lib/spiderfoot
+    networks:
+      labnet:
+        ipv4_address: 172.28.0.101
+    restart: unless-stopped
+    profiles: ["full"]
+
+  cyberchef:
+    image: ghcr.io/gchq/cyberchef:latest
+    container_name: osint-cyberchef
+    ports:
+      - "127.0.0.1:8000:80"
+    networks:
+      - labnet
+    restart: unless-stopped
+    profiles: ["full"]

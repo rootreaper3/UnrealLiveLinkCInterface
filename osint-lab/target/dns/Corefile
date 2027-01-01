@@ -1,0 +1,16 @@
+acmelogistics.lab:53 {
+    file /zones/db.acmelogistics.lab
+    transfer {
+        to *
+    }
+    log
+}
+pastelab.lab:53 {
+    file /zones/db.pastelab.lab
+    log
+}
+.:53 {
+    forward . 1.1.1.1 8.8.8.8
+    cache 60
+    log
+}

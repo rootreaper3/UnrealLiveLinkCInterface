@@ -1,0 +1,6 @@
+$ORIGIN pastelab.lab.
+$TTL 300
+@       IN SOA  ns1.acmelogistics.lab. hostmaster.acmelogistics.lab. (2024040201 3600 600 86400 300)
+@       IN NS   ns1.acmelogistics.lab.
+@       IN A    172.28.0.11
+www     IN A    172.28.0.11

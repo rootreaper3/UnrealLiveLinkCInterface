@@ -1,0 +1,24 @@
+#!/bin/sh
+# Verifies the lab targets resolve and respond from inside the workstation.
+set -u
+fail=0
+check() {
+  desc="$1"; shift
+  if "$@" >/dev/null 2>&1; then printf '  [ok]   %s\n' "$desc"; else printf '  [FAIL] %s\n' "$desc"; fail=1; fi
+}
+echo "Checking lab services..."
+check "DNS: www.acmelogistics.lab resolves"       dig +short www.acmelogistics.lab
+check "DNS: dev.acmelogistics.lab resolves"       dig +short dev.acmelogistics.lab
+check "DNS: TXT records at apex"                  dig +short acmelogistics.lab TXT
+check "HTTP: www.acmelogistics.lab"               curl -fs http://www.acmelogistics.lab/
+check "HTTP: dev.acmelogistics.lab/api/health"    curl -fs http://dev.acmelogistics.lab/api/health
+check "HTTP: intranet.acmelogistics.lab"          curl -fs http://intranet.acmelogistics.lab/
+check "HTTP: pastelab.lab"                        curl -fs http://pastelab.lab/
+check "tool: exiftool"                            exiftool -ver
+check "tool: dnsrecon"                            dnsrecon -h
+check "tool: theHarvester"                        theHarvester -h
+check "tool: amass"                               amass -version
+check "tool: subfinder"                           subfinder -version
+check "tool: sherlock"                            sherlock --version
+check "tool: recon-ng"                            recon-ng -h
+exit $fail

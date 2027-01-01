@@ -1,0 +1,39 @@
+#!/bin/sh
+cat <<'TXT'
+OSINT LAB TOOL CHEAT-SHEET   (scope: *.acmelogistics.lab, *.pastelab.lab)
+
+DNS / infrastructure
+  dig acmelogistics.lab ANY                 all records at the apex
+  dig acmelogistics.lab TXT                 SPF / verification tokens
+  dig -t AXFR acmelogistics.lab @172.28.0.53  try a zone transfer
+  dnsrecon -d acmelogistics.lab -n 172.28.0.53 -t std,brt -D /opt/dnsrecon/dnsrecon/data/subdomains-top1mil-5000.txt
+  amass enum -passive -d acmelogistics.lab   (passive sources are offline here; use -brute -r 172.28.0.53)
+  subfinder -d acmelogistics.lab -rL /etc/resolv.conf
+  whois acmelogistics.lab                    (lab TLD: expect "no match")
+
+Web
+  curl -s http://www.acmelogistics.lab/robots.txt
+  curl -sI http://www.acmelogistics.lab/      headers -> software fingerprint
+  photon -u http://www.acmelogistics.lab -o /workspace/photon-www   crawl & extract
+  wget -r -np -q http://www.acmelogistics.lab/  mirror for grep'ing
+  grep -rhoE '[A-Za-z0-9._%+-]+@acmelogistics\.lab' www.acmelogistics.lab | sort -u
+
+People / usernames
+  theHarvester -d acmelogistics.lab -b all      (internet sources; works only with egress)
+  sherlock dwhitfield                            (internet)
+  maigret tzielinski-ops                         (internet)
+  holehe dana.whitfield@acmelogistics.lab        (internet)
+
+Files / metadata
+  exiftool image.png                            full metadata dump
+  exiftool -n -gpslatitude -gpslongitude *.png  decimal coordinates
+  python3 -m exifread image.png
+
+Frameworks
+  recon-ng                                      modular framework (workspaces create acme)
+  spiderfoot: http://localhost:5001             web UI (service "spiderfoot")
+  cyberchef: http://localhost:8000              decode/transform data
+
+Lab
+  lab-check     verify services      lab-flag FLAG{...}     submit a flag
+TXT
